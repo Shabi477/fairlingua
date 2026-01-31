@@ -1,0 +1,124 @@
+@import "tailwindcss";
+
+:root {
+  /* Primary - Warm Teal (trustworthy but not cold) */
+  --primary-700: #0F766E;
+  --primary-600: #14B8A6;
+  --primary-500: #2DD4BF;
+  --primary-100: #CCFBF1;
+  --primary-50: #F0FDFA;
+
+  /* Secondary - Warm Orange (energy, warmth, human) */
+  --secondary-600: #EA580C;
+  --secondary-500: #F97316;
+  --secondary-100: #FFEDD5;
+
+  /* Neutrals */
+  --gray-900: #1E293B;
+  --gray-700: #334155;
+  --gray-600: #475569;
+  --gray-500: #64748B;
+  --gray-400: #94A3B8;
+  --gray-300: #CBD5E1;
+  --gray-200: #E2E8F0;
+  --gray-100: #F1F5F9;
+  --gray-50: #F8FAFC;
+  --white: #FFFFFF;
+
+  /* Status */
+  --success: #16A34A;
+  --success-light: #DCFCE7;
+  --warning: #CA8A04;
+  --warning-light: #FEF9C3;
+  --error: #DC2626;
+  --error-light: #FEE2E2;
+
+  /* Fair Wage Badge */
+  --fair-wage: #16A34A;
+  --fair-wage-light: #DCFCE7;
+
+  --background: var(--white);
+  --foreground: var(--gray-900);
+}
+
+@theme inline {
+  --color-primary-50: #F0FDFA;
+  --color-primary-100: #CCFBF1;
+  --color-primary-500: #2DD4BF;
+  --color-primary-600: #14B8A6;
+  --color-primary-700: #0F766E;
+  --color-secondary-100: #FFEDD5;
+  --color-secondary-500: #F97316;
+  --color-secondary-600: #EA580C;
+  --color-green-50: #F0FDF4;
+  --color-green-100: #DCFCE7;
+  --color-green-500: #22C55E;
+  --color-green-700: #15803D;
+  --color-teal-50: #F0FDFA;
+  --color-gray-50: #F8FAFC;
+  --color-gray-100: #F1F5F9;
+  --color-gray-200: #E2E8F0;
+  --color-gray-300: #CBD5E1;
+  --color-gray-600: #475569;
+  --color-gray-700: #334155;
+  --color-gray-900: #1E293B;
+}
+
+html {
+  font-size: 16px;
+}
+
+body {
+  font-family: 'Lato', system-ui, sans-serif;
+  color: var(--foreground);
+  background: var(--background);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Container */
+.container-custom {
+  width: 100%;
+  max-width: 1280px;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 1.5rem;
+  padding-right: 1.5rem;
+}
+
+@media (min-width: 768px) {
+  .container-custom {
+    padding-left: 2rem;
+    padding-right: 2rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .container-custom {
+    padding-left: 3rem;
+    padding-right: 3rem;
+  }
+}
+
+/* Shadows */
+.shadow-card {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+.shadow-card-hover {
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.05);
+}
+
+.shadow-button {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+/* Animations */
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.animate-fadeIn {
+  animation: fadeIn 0.3s ease forwards;
+}
