@@ -39,6 +39,21 @@ Based on PRD Section 7: "Phase 1: MVP Features"
 - [x] Redirect URL configured in Supabase (`http://localhost:3002/auth/callback`)
 - [x] Seed data SQL file created (`supabase/seed.sql`)
 - [x] Find Tutors page connected to Supabase (`/find-tutors`)
+- [x] Tutor Profile page connected to Supabase (`/tutor/[id]`)
+- [x] Booking page connected to Supabase (`/book/[tutorId]`)
+- [x] GitHub repository created and code pushed
+
+### Stripe Payments (IN PROGRESS)
+- [x] Stripe packages installed
+- [x] Stripe config with sliding platform fee calculation (5-15%)
+- [x] Stripe client utility
+- [x] Checkout API route (`/api/checkout`)
+- [x] Stripe webhook handler (`/api/webhooks/stripe`)
+- [x] Booking page integrated with Stripe Checkout
+- [ ] Get Stripe API keys (test mode)
+- [ ] Set up webhook endpoint in Stripe dashboard
+- [ ] Test end-to-end payment flow
+- [ ] Implement payout system for tutors
 
 ---
 

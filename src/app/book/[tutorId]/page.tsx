@@ -1,43 +1,120 @@
 'use client';
 
-import { useState } from 'react';
-import { ChevronLeft, ChevronRight, Clock, CreditCard, CheckCircle, Shield } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { useParams, useRouter } from 'next/navigation';
+import { ChevronLeft, ChevronRight, Clock, CreditCard, CheckCircle, Shield, Loader2 } from 'lucide-react';
 import Link from 'next/link';
+import { createBrowserClient } from '@supabase/ssr';
+import { getStripe } from '@/lib/stripe/client';
 
-const tutor = {
-  id: 1,
-  name: 'María García',
-  photo: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=200&h=200&fit=crop',
-  language: 'Spanish',
-  hourlyRate: 22,
-  trialRate: 11,
-  rating: 4.9,
-  reviews: 127
+// Country code to flag emoji mapping
+const countryFlags: Record<string, string> = {
+  'Spain': '🇪🇸',
+  'Japan': '🇯🇵',
+  'France': '🇫🇷',
+  'Germany': '🇩🇪',
+  'Brazil': '🇧🇷',
+  'Italy': '🇮🇹',
 };
 
-const timeSlots = [
-  '9:00 AM', '9:30 AM', '10:00 AM', '10:30 AM', '11:00 AM', '11:30 AM',
-  '2:00 PM', '2:30 PM', '3:00 PM', '3:30 PM', '4:00 PM', '4:30 PM',
-  '5:00 PM', '5:30 PM', '6:00 PM'
-];
-
-const availableSlots: Record<string, string[]> = {
-  '2026-02-01': ['9:00 AM', '10:00 AM', '2:00 PM', '3:00 PM', '4:00 PM'],
-  '2026-02-02': ['10:00 AM', '11:00 AM', '3:00 PM', '4:00 PM'],
-  '2026-02-03': ['9:00 AM', '9:30 AM', '10:00 AM', '2:00 PM', '5:00 PM'],
-  '2026-02-04': ['11:00 AM', '2:00 PM', '3:00 PM', '4:30 PM', '5:00 PM'],
-  '2026-02-05': ['9:00 AM', '10:30 AM', '11:00 AM', '4:00 PM', '5:30 PM'],
-  '2026-02-06': ['10:00 AM', '11:30 AM', '3:00 PM', '4:00 PM'],
-  '2026-02-07': ['9:00 AM', '10:00 AM', '2:30 PM', '3:00 PM', '5:00 PM'],
-};
+interface TutorData {
+  id: string;
+  name: string;
+  photo: string | null;
+  language: string;
+  hourlyRate: number;
+  trialRate: number | null;
+  rating: number;
+  reviews: number;
+}
 
 export default function BookingPage() {
+  const params = useParams();
+  const router = useRouter();
+  const tutorId = params.tutorId as string;
+  
+  const [tutor, setTutor] = useState<TutorData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [processing, setProcessing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  
   const [step, setStep] = useState(1);
   const [lessonType, setLessonType] = useState<'trial' | 'regular'>('trial');
   const [duration, setDuration] = useState(60);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [selectedTime, setSelectedTime] = useState<string | null>(null);
-  const [currentWeekStart, setCurrentWeekStart] = useState(new Date('2026-02-01'));
+  const [currentWeekStart, setCurrentWeekStart] = useState(new Date());
+
+  const supabase = createBrowserClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+  );
+
+  useEffect(() => {
+    if (tutorId) {
+      fetchTutor();
+    }
+  }, [tutorId]);
+
+  async function fetchTutor() {
+    try {
+      const { data, error } = await supabase
+        .from('tutor_profiles')
+        .select(`
+          id,
+          hourly_rate,
+          trial_rate,
+          languages_taught,
+          rating,
+          review_count,
+          profile:profiles!tutor_profiles_user_id_fkey (
+            full_name,
+            avatar_url
+          )
+        `)
+        .eq('id', tutorId)
+        .single();
+
+      if (error || !data) {
+        setError('Tutor not found');
+        setLoading(false);
+        return;
+      }
+
+      const profile = Array.isArray(data.profile) ? data.profile[0] : data.profile;
+
+      setTutor({
+        id: data.id,
+        name: profile?.full_name || 'Unknown Tutor',
+        photo: profile?.avatar_url || null,
+        language: data.languages_taught?.[0] || 'Language',
+        hourlyRate: parseFloat(data.hourly_rate) || 0,
+        trialRate: data.trial_rate ? parseFloat(data.trial_rate) : null,
+        rating: parseFloat(data.rating) || 0,
+        reviews: data.review_count || 0,
+      });
+    } catch (err) {
+      setError('Failed to load tutor');
+    }
+    setLoading(false);
+  }
+
+  // Generate available slots (in production, fetch from tutor_availability)
+  const generateAvailableSlots = () => {
+    const slots: Record<string, string[]> = {};
+    const today = new Date();
+    for (let i = 1; i <= 14; i++) {
+      const date = new Date(today);
+      date.setDate(date.getDate() + i);
+      const key = date.toISOString().split('T')[0];
+      // Random available slots for demo
+      const times = ['9:00 AM', '10:00 AM', '11:00 AM', '2:00 PM', '3:00 PM', '4:00 PM', '5:00 PM'];
+      slots[key] = times.filter(() => Math.random() > 0.4);
+    }
+    return slots;
+  };
+
+  const [availableSlots] = useState(generateAvailableSlots);
 
   const getDaysOfWeek = () => {
     const days = [];
@@ -49,20 +126,92 @@ export default function BookingPage() {
     return days;
   };
 
-  const formatDateKey = (date: Date) => {
-    return date.toISOString().split('T')[0];
+  const formatDateKey = (date: Date) => date.toISOString().split('T')[0];
+  const getAvailableSlotsForDate = (date: Date) => availableSlots[formatDateKey(date)] || [];
+
+  const actualDuration = lessonType === 'trial' ? 30 : duration;
+  const price = lessonType === 'trial' && tutor?.trialRate 
+    ? tutor.trialRate 
+    : (tutor?.hourlyRate || 0) * (actualDuration / 60);
+  const serviceFee = 0.50;
+  const totalPrice = price + serviceFee;
+  
+  // Calculate tutor payout (sliding scale)
+  const getTutorPayoutPercent = (rate: number) => {
+    if (rate >= 40) return 95;
+    if (rate >= 30) return 92;
+    if (rate >= 20) return 90;
+    if (rate >= 15) return 88;
+    return 85;
   };
 
-  const formatDisplayDate = (date: Date) => {
-    return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-  };
+  async function handlePayment() {
+    if (!tutor || !selectedDate || !selectedTime) return;
+    
+    setProcessing(true);
+    setError(null);
 
-  const getAvailableSlotsForDate = (date: Date) => {
-    const key = formatDateKey(date);
-    return availableSlots[key] || [];
-  };
+    try {
+      // Create checkout session
+      const response = await fetch('/api/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tutorId: tutor.id,
+          tutorName: tutor.name,
+          lessonDate: selectedDate,
+          lessonTime: selectedTime,
+          lessonDuration: actualDuration,
+          lessonPrice: tutor.hourlyRate,
+          isTrialLesson: lessonType === 'trial',
+          trialPrice: tutor.trialRate,
+        }),
+      });
 
-  const price = lessonType === 'trial' ? tutor.trialRate : tutor.hourlyRate * (duration / 60);
+      const data = await response.json();
+
+      if (data.error) {
+        setError(data.error);
+        setProcessing(false);
+        return;
+      }
+
+      // Redirect to Stripe Checkout
+      if (data.url) {
+        window.location.href = data.url;
+      } else {
+        const stripe = await getStripe();
+        if (stripe) {
+          await stripe.redirectToCheckout({ sessionId: data.sessionId });
+        }
+      }
+    } catch (err: any) {
+      setError(err.message || 'Payment failed');
+      setProcessing(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <main style={{ background: '#F8FAFC', minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <Loader2 style={{ width: '3rem', height: '3rem', color: '#14B8A6', animation: 'spin 1s linear infinite' }} />
+        <style>{`@keyframes spin { to { transform: rotate(360deg); }}`}</style>
+      </main>
+    );
+  }
+
+  if (error && !tutor) {
+    return (
+      <main style={{ background: '#F8FAFC', minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <div style={{ textAlign: 'center' }}>
+          <p style={{ color: '#EF4444', marginBottom: '1rem' }}>{error}</p>
+          <Link href="/find-tutors" style={{ color: '#14B8A6' }}>Browse Tutors</Link>
+        </div>
+      </main>
+    );
+  }
+
+  if (!tutor) return null;
 
   return (
     <main style={{ background: '#F8FAFC', minHeight: '100vh' }}>
@@ -374,61 +523,63 @@ export default function BookingPage() {
             {step === 3 && (
               <div style={{ background: 'white', borderRadius: '1rem', border: '1px solid #E2E8F0', padding: '2rem' }}>
                 <h2 style={{ fontSize: '1.25rem', fontWeight: 600, color: '#1E293B', marginBottom: '1.5rem' }}>
-                  Payment
+                  Review & Pay
                 </h2>
 
-                <div style={{ marginBottom: '1.5rem' }}>
-                  <label style={{ display: 'block', marginBottom: '0.5rem', fontWeight: 500, color: '#1E293B' }}>
-                    Card number
-                  </label>
-                  <input 
-                    type="text"
-                    placeholder="1234 5678 9012 3456"
-                    style={{
-                      width: '100%',
-                      padding: '0.875rem 1rem',
-                      borderRadius: '0.75rem',
-                      border: '1px solid #E2E8F0',
-                      fontSize: '1rem'
-                    }}
-                  />
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1.5rem' }}>
-                  <div>
-                    <label style={{ display: 'block', marginBottom: '0.5rem', fontWeight: 500, color: '#1E293B' }}>
-                      Expiry date
-                    </label>
-                    <input 
-                      type="text"
-                      placeholder="MM/YY"
-                      style={{
-                        width: '100%',
-                        padding: '0.875rem 1rem',
-                        borderRadius: '0.75rem',
-                        border: '1px solid #E2E8F0',
-                        fontSize: '1rem'
-                      }}
-                    />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', marginBottom: '0.5rem', fontWeight: 500, color: '#1E293B' }}>
-                      CVC
-                    </label>
-                    <input 
-                      type="text"
-                      placeholder="123"
-                      style={{
-                        width: '100%',
-                        padding: '0.875rem 1rem',
-                        borderRadius: '0.75rem',
-                        border: '1px solid #E2E8F0',
-                        fontSize: '1rem'
-                      }}
-                    />
+                {/* Booking Summary */}
+                <div style={{ 
+                  padding: '1.25rem',
+                  background: '#F8FAFC',
+                  borderRadius: '0.75rem',
+                  marginBottom: '1.5rem'
+                }}>
+                  <h3 style={{ fontWeight: 600, color: '#1E293B', marginBottom: '1rem' }}>Booking Details</h3>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span style={{ color: '#64748B' }}>Tutor</span>
+                      <span style={{ fontWeight: 500, color: '#1E293B' }}>{tutor.name}</span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span style={{ color: '#64748B' }}>Lesson Type</span>
+                      <span style={{ fontWeight: 500, color: '#1E293B' }}>
+                        {lessonType === 'trial' ? 'Trial Lesson' : 'Regular Lesson'}
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span style={{ color: '#64748B' }}>Duration</span>
+                      <span style={{ fontWeight: 500, color: '#1E293B' }}>{actualDuration} minutes</span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span style={{ color: '#64748B' }}>Date & Time</span>
+                      <span style={{ fontWeight: 500, color: '#1E293B' }}>
+                        {selectedDate && new Date(selectedDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} at {selectedTime}
+                      </span>
+                    </div>
                   </div>
                 </div>
 
+                {/* Price Breakdown */}
+                <div style={{ 
+                  padding: '1.25rem',
+                  border: '1px solid #E2E8F0',
+                  borderRadius: '0.75rem',
+                  marginBottom: '1.5rem'
+                }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.75rem' }}>
+                    <span style={{ color: '#475569' }}>Lesson fee</span>
+                    <span style={{ fontWeight: 500, color: '#1E293B' }}>£{price.toFixed(2)}</span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.75rem' }}>
+                    <span style={{ color: '#475569' }}>Service fee</span>
+                    <span style={{ fontWeight: 500, color: '#1E293B' }}>£{serviceFee.toFixed(2)}</span>
+                  </div>
+                  <div style={{ borderTop: '1px solid #E2E8F0', paddingTop: '0.75rem', display: 'flex', justifyContent: 'space-between' }}>
+                    <span style={{ fontWeight: 600, color: '#1E293B' }}>Total</span>
+                    <span style={{ fontWeight: 700, color: '#14B8A6', fontSize: '1.25rem' }}>£{totalPrice.toFixed(2)}</span>
+                  </div>
+                </div>
+
+                {/* Security Notice */}
                 <div style={{ 
                   display: 'flex', 
                   alignItems: 'center', 
@@ -440,13 +591,26 @@ export default function BookingPage() {
                 }}>
                   <Shield style={{ width: '1.25rem', height: '1.25rem', color: '#0F766E' }} />
                   <p style={{ fontSize: '0.875rem', color: '#0F766E' }}>
-                    Your payment is secure and protected
+                    Secure payment powered by Stripe. Your card details are never stored on our servers.
                   </p>
                 </div>
+
+                {error && (
+                  <div style={{ 
+                    padding: '1rem',
+                    background: '#FEF2F2',
+                    borderRadius: '0.75rem',
+                    marginBottom: '1rem',
+                    color: '#DC2626'
+                  }}>
+                    {error}
+                  </div>
+                )}
 
                 <div style={{ display: 'flex', gap: '1rem' }}>
                   <button
                     onClick={() => setStep(2)}
+                    disabled={processing}
                     style={{
                       padding: '1rem 2rem',
                       background: 'white',
@@ -454,27 +618,42 @@ export default function BookingPage() {
                       fontWeight: 500,
                       borderRadius: '0.75rem',
                       border: '1px solid #E2E8F0',
-                      cursor: 'pointer'
+                      cursor: processing ? 'not-allowed' : 'pointer',
+                      opacity: processing ? 0.5 : 1
                     }}
                   >
                     Back
                   </button>
-                  <Link
-                    href="/booking-confirmed"
+                  <button
+                    onClick={handlePayment}
+                    disabled={processing}
                     style={{
                       flex: 1,
                       padding: '1rem',
-                      background: '#14B8A6',
+                      background: processing ? '#94A3B8' : '#14B8A6',
                       color: 'white',
                       fontWeight: 600,
                       borderRadius: '0.75rem',
-                      textDecoration: 'none',
-                      textAlign: 'center',
-                      display: 'block'
+                      border: 'none',
+                      cursor: processing ? 'not-allowed' : 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '0.5rem'
                     }}
                   >
-                    Confirm & Pay ${price.toFixed(2)}
-                  </Link>
+                    {processing ? (
+                      <>
+                        <Loader2 style={{ width: '1.25rem', height: '1.25rem', animation: 'spin 1s linear infinite' }} />
+                        Processing...
+                      </>
+                    ) : (
+                      <>
+                        <CreditCard style={{ width: '1.25rem', height: '1.25rem' }} />
+                        Pay £{totalPrice.toFixed(2)}
+                      </>
+                    )}
+                  </button>
                 </div>
               </div>
             )}
@@ -483,11 +662,28 @@ export default function BookingPage() {
           {/* Sidebar */}
           <div style={{ background: 'white', borderRadius: '1rem', border: '1px solid #E2E8F0', padding: '1.5rem' }}>
             <div style={{ display: 'flex', gap: '1rem', marginBottom: '1.5rem', paddingBottom: '1.5rem', borderBottom: '1px solid #E2E8F0' }}>
-              <img 
-                src={tutor.photo}
-                alt={tutor.name}
-                style={{ width: '4rem', height: '4rem', borderRadius: '0.75rem', objectFit: 'cover' }}
-              />
+              {tutor.photo ? (
+                <img 
+                  src={tutor.photo}
+                  alt={tutor.name}
+                  style={{ width: '4rem', height: '4rem', borderRadius: '0.75rem', objectFit: 'cover' }}
+                />
+              ) : (
+                <div style={{ 
+                  width: '4rem', 
+                  height: '4rem', 
+                  borderRadius: '0.75rem', 
+                  background: '#E2E8F0',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: '1.5rem',
+                  fontWeight: 600,
+                  color: '#64748B'
+                }}>
+                  {tutor.name.charAt(0)}
+                </div>
+              )}
               <div>
                 <p style={{ fontWeight: 600, color: '#1E293B', marginBottom: '0.25rem' }}>{tutor.name}</p>
                 <p style={{ fontSize: '0.875rem', color: '#64748B' }}>{tutor.language} tutor</p>
@@ -523,9 +719,17 @@ export default function BookingPage() {
             </div>
 
             <div style={{ borderTop: '1px solid #E2E8F0', paddingTop: '1rem' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
+                <span style={{ color: '#64748B' }}>Lesson</span>
+                <span style={{ color: '#1E293B' }}>£{price.toFixed(2)}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.75rem' }}>
+                <span style={{ color: '#64748B' }}>Service fee</span>
+                <span style={{ color: '#1E293B' }}>£{serviceFee.toFixed(2)}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid #E2E8F0', paddingTop: '0.75rem' }}>
                 <span style={{ fontWeight: 600, color: '#1E293B' }}>Total</span>
-                <span style={{ fontSize: '1.5rem', fontWeight: 700, color: '#14B8A6' }}>${price.toFixed(2)}</span>
+                <span style={{ fontSize: '1.5rem', fontWeight: 700, color: '#14B8A6' }}>£{totalPrice.toFixed(2)}</span>
               </div>
             </div>
 
@@ -540,7 +744,7 @@ export default function BookingPage() {
             }}>
               <CheckCircle style={{ width: '1rem', height: '1rem', color: '#16A34A', flexShrink: 0 }} />
               <p style={{ fontSize: '0.8125rem', color: '#166534' }}>
-                85% goes to {tutor.name.split(' ')[0]}
+                {getTutorPayoutPercent(tutor.hourlyRate)}% goes to {tutor.name.split(' ')[0]}
               </p>
             </div>
           </div>
